@@ -590,8 +590,21 @@ function blank(){const st={};state.settings.axes.forEach(a=>st[a.id]=8);return {
 function rebuildTags(k){const c=cur(),el=$(`[data-tags="${k}"]`);if(!el)return;el.closest('.tg').outerHTML=tagBox(k,k==='likes'?'喜好 / 在乎的事物':'厭惡 / 底線',c);$('#t-'+k).focus()}
 const META={"說明":"角色人設資料._meta 只是說明,程式讀取時可忽略.","settings.lore":"背景設定:一般人知道的世界觀","settings.secrets":"只有少數人知道的知識;角色的 knows 對應其 id","stats":"能力等級 1～18:1=E- 2=E 3=E+ 4=D- 5=D 6=D+ 7=C- 8=C 9=C+ 10=B- 11=B 12=B+ 13=A- 14=A 15=A+ 16=S- 17=S 18=S+;鍵名對應 settings.axes 的 id","stance":"立場 -5～+5:負數偏 settings.stanceAxes 的 left,正數偏 right,0 為中間;鍵名對應 stanceAxes 的 id","mobs.parts":"生物的身體部位:core=核心部位(摧毀即擊敗);actions=對應行動;loot=摧毀後掉落","mobs.behavior":"生物的行為邏輯(文字)","rels":"關係網:from / to 為角色 id;dir=one 為單向(from 對 to),dir=two 為雙向;text 是 from 對 to 的關係,back 是 to 對 from(雙向時留空代表與 text 相同)","mobs":"沒有名字的路人/生物;min / max 為隨機個體每項能力的最低/最高等級(同樣 1～18)","settings.axes":"能力軸;noAvg 為 true 的不計入平均","savedAt":"最後儲存時間(Unix 毫秒)"};
 const exportText=()=>JSON.stringify(Object.assign({_meta:META},state),null,2);
+const SRV=/^https?:$/.test(location.protocol);let etag=null;
+function adopt(o,tag){etag=tag;state=o;normalize();saved=JSON.stringify(state);renderAll();setDirty(false);try{localStorage.setItem(DK,saved)}catch(e){}}
+async function saveServer(){
+  let r;
+  try{r=await fetch('settings.json',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':etag||''},body:exportText()})}
+  catch(e){status('連不上編輯器伺服器,變更還沒存;可先用「匯出 JSON」備份.',1);return}
+  if(r.status===409){status('settings.json 在別處被改過了,沒有覆寫.請重新整理頁面;你的變更留在草稿,可以選擇還原.',1);return}
+  if(!r.ok){status('寫入 settings.json 失敗:'+await r.text(),1);return}
+  adopt(await r.json(),r.headers.get('ETag'));
+  try{localStorage.removeItem(LS)}catch(e){}
+  checkDraft();status('已儲存到 settings.json,並同步文件');
+}
 async function save(){
   state.savedAt=Date.now();
+  if(SRV)return saveServer();
   const s=JSON.stringify(state);
   try{localStorage.setItem(DK,s)}catch(e){status('無法寫入瀏覽器儲存空間,請用「匯出 JSON」備份.',1);return}
   saved=s;setDirty(false);try{localStorage.removeItem(LS)}catch(e){}
@@ -709,7 +722,13 @@ try{const o=JSON.parse(localStorage.getItem(DK)||'null');if(o&&Array.isArray(o.c
 normalize();
 saved=JSON.stringify(state);
 renderAll();setDirty(false);
-try{const d=JSON.parse(localStorage.getItem(LS)||'null');if(d&&d.state&&d.at>(state.savedAt||0)&&JSON.stringify(d.state)!==saved){$('#draftbar').hidden=false;$('#drafttime').textContent=new Date(d.at).toLocaleString('zh-TW')}}catch(e){}
+function checkDraft(){try{const d=JSON.parse(localStorage.getItem(LS)||'null');const show=!!(d&&d.state&&d.at>(state.savedAt||0)&&JSON.stringify(d.state)!==saved);$('#draftbar').hidden=!show;if(show)$('#drafttime').textContent=new Date(d.at).toLocaleString('zh-TW')}catch(e){}}
+checkDraft();
+// 由 editor_server.py 開啟時,以專案的 settings.json 為準
+if(SRV)fetch('settings.json',{cache:'no-store'}).then(async r=>{
+  if(!r.ok)throw 0;const o=await r.json();if(!o||!Array.isArray(o.chars))throw 0;
+  sel=null;adopt(o,r.headers.get('ETag'));checkDraft();status('已載入專案的 settings.json');
+}).catch(()=>status('讀不到 settings.json,目前顯示的是瀏覽器裡的資料',1));
 $('#file').addEventListener('change',async e=>{const f=e.target.files[0];if(f){fh=null;loadText(await f.text(),f.name)}});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 }

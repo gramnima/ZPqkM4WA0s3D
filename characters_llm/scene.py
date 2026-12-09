@@ -8,6 +8,7 @@
   python characters_llm/scene.py relay <場景> <角色>     印出該角色還沒聽到的內容(停頓點已編號)
   python characters_llm/scene.py status <場景>          結束意願、誰已離場、對話是否結束
   python characters_llm/scene.py render <場景>          輸出劇本 script.md
+  python characters_llm/scene.py review <場景> <player|god>  產生審查員提示 review-<視角>.md
 
 設定申請:
   python characters_llm/scene.py approve <場景> <n>[-k] <公開|角色id,角色id> [改寫 < 文字.txt]
@@ -83,7 +84,8 @@ OPTIONS_RULE = """
 # ---------- 資料 ----------
 
 def load_world():
-    return json.loads((PROJECT / "settings.json").read_text(encoding="utf-8"))
+    # 編輯器存檔可能留下全形標點;角色提示一律用半形(sync.py 也會把檔案本身正規化)
+    return json.loads((PROJECT / "settings.json").read_text(encoding="utf-8").translate(PUNCT))
 
 
 def scene_dir(scene):
@@ -745,6 +747,113 @@ def cmd_render(scene):
     print(out.relative_to(PROJECT))
 
 
+# ---------- review ----------
+
+REVIEW_TASK = {
+    "player": """你是劇本的審查員,用**玩家視角**讀這場戲:你只知道下面的公開設定、場景與劇本,不知道任何角色的人設或秘密.角色是誰、想要什麼,只能從對話猜.
+
+請找出讀者會卡住或出戲的地方:
+- 邏輯與連續性:前後矛盾、時間或空間對不上、有人知道了他不該在場聽到的事.
+- 跟公開設定矛盾,或不寫實.
+- 交代不清:讀者無法理解發生了什麼、為什麼.
+- 台詞詭異:不像人話、語氣突兀、動機看不出來就突然很兇.""",
+    "god": """你是劇本的審查員,用**上帝視角**讀這場戲:你看得到世界規則、所有秘密、在場角色的完整人設與角色內心.
+
+請找出:
+- 言行與內心不一致.
+- 動機看不出來:內心有理由,但言行沒透出來,讀者看不懂.
+- 知道不該知道的事:角色說出或用到他的人設、秘密、本場經過裡沒有的資訊.
+- 該反應沒反應:依人設與內心,角色該追問、懷疑、隱瞞或爆發,卻沒有.
+- 違反世界規則或 settings.json.
+- 錯過的機會:依人設,某個角色本來可以做出更有張力的選擇.""",
+}
+
+REVIEW_FORMAT = """
+## 回覆格式
+逐條列出問題,每條:
+- **位置**:劇本裡的哪一句(引用前幾個字)
+- **問題**:一句話
+- **理由**:為什麼這是問題(引用依據)
+- **建議**:怎麼修
+最後用一句話總評.沒有問題就直接說沒有,不要湊數.不要使用任何工具,直接用文字回覆."""
+
+
+def script_parts(scene):
+    p = scene_dir(scene) / "script.md"
+    if not p.exists():
+        sys.exit(f"找不到 {p.relative_to(PROJECT)},先 render")
+    text = p.read_text(encoding="utf-8")
+    m = re.search(r"## 劇本\n(.*?)\n---\n", text, re.S)
+    if not m:
+        sys.exit("script.md 裡找不到「## 劇本」段落")
+    return m.group(1).strip(), text
+
+
+def char_profile(world, c):
+    secrets = {s["id"]: s["text"] for s in world["settings"]["secrets"]}
+    L = [f"### {c['name']}({c['role']},住在{c['place']})"]
+    for key, label in (("summary", "概要"), ("stanceLabel", "立場"), ("goal", "目標"),
+                       ("flaw", "弱點"), ("notes", "備註")):
+        if c.get(key):
+            L.append(f"- {label}:" + c[key].replace("\n", "\n  "))
+    L.append(f"- 傾向:{stance_text(world, c['stance'])}")
+    if c.get("likes"):
+        L.append(f"- 喜歡:{'、'.join(c['likes'])}")
+    if c.get("dislikes"):
+        L.append(f"- 討厭:{'、'.join(c['dislikes'])}")
+    L.append("- 能力(E- 最低,S+ 最高):" + stats_text(world, c["stats"]))
+    known = [secrets[k] for k in c.get("knows", []) if k in secrets]
+    L.append("- 知道的秘密:" + ("".join(f"\n  - {t}" for t in known) if known else "無"))
+    return L
+
+
+def cmd_review(scene, view):
+    if view not in REVIEW_TASK:
+        sys.exit("視角只能是 player 或 god")
+    world, sc = load_world(), load_scene(scene)
+    chars = chars_by_id(world)
+    body, full = script_parts(scene)
+    adds = earlier_additions(scene)
+    L = [REVIEW_TASK[view], "", "## 公開設定(一般人知道的世界)"]
+    L += [decode_names(world, f"- {l['title']}:{l['text']}") for l in world["settings"]["lore"]
+          if l["id"] not in sc.get("hide_lore", [])]
+    public = (ROOT / "public.md").read_text(encoding="utf-8")
+    L += [ln for ln in public.splitlines() if ln.startswith(("-", "  -"))]
+    L += [f"- {a['text']}" for a in adds if a["scope"] == "公開"]
+    L += ["", "## 場景", f"- 時間:{sc['time']}", f"- 地點:{sc['place']}"]
+    if view == "player":
+        L.append("- 在場:" + "、".join(chars[c]["name"] for c in sc["cast"]))
+    else:
+        L.append("- 在場:" + "、".join(f"{chars[c]['name']}({chars[c]['role']})" for c in sc["cast"]))
+    if sc.get("public"):
+        L.append("- 現況:" + sc["public"])
+    if view == "player":
+        L += ["", "## 劇本", "", body]
+    else:
+        L += ["", "## 世界規則(world-rules.md)", "",
+              (PROJECT / "world-rules.md").read_text(encoding="utf-8").strip(), "",
+              "## 角色代號(設定裡用代號稱呼角色)", "",
+              "、".join(f"{c['code']}={c['name']}" for c in world["chars"] if c.get("code")), "",
+              "## 所有秘密"]
+        L += [f"- {s['text']}" for s in world["settings"]["secrets"]]
+        L += ["", "## 在場角色的完整人設"]
+        for cid in sc["cast"]:
+            L += char_profile(world, chars[cid])
+            if sc.get("private", {}).get(cid):
+                L.append("- 本場私下的狀況:" + sc["private"][cid])
+            for sid, text in sc.get("secret_override", {}).get(cid, {}).items():
+                L.append(f"- 本場他知道的秘密 {sid} 版本:{text}")
+            mine = [a["text"] for a in adds if a["scope"] != "公開" and cid in a["scope"]]
+            if mine:
+                L.append("- 之前各場得知:" + ";".join(mine))
+            L.append("")
+        L += ["## 劇本(含角色內心、本場新增設定與事實表)", "", full.strip()]
+    text = "\n".join(L) + "\n" + REVIEW_FORMAT + "\n"
+    out = scene_dir(scene) / f"review-{view}.md"
+    out.write_text(text, encoding="utf-8")
+    print(out.relative_to(PROJECT))
+
+
 def main(argv):
     if len(argv) < 2:
         sys.exit(__doc__)
@@ -771,6 +880,8 @@ def main(argv):
         cmd_branch(scene, int(rest[0]))
     elif cmd == "fork":
         cmd_fork(scene, int(rest[0]), rest[1])
+    elif cmd == "review":
+        cmd_review(scene, rest[0] if rest else "")
     else:
         sys.exit(__doc__)
 
