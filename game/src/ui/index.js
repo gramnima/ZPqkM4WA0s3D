@@ -2,7 +2,7 @@
 // Every click (data-act) or key runs one handler, then the whole UI re-renders.
 
 import { RUN_LENGTH_HOURS } from "../config.js";
-import { is_night, night_hours } from "../game.js";
+import { is_night, night_hours, answer_pending } from "../game.js";
 import { stage_of, stamina_scale } from "../body.js";
 import { pct } from "../util.js";
 import { ui, STAGE_CLASS, esc, clock_text, button, meter, locked, random_seed, start_run } from "./ctx.js";
@@ -61,7 +61,8 @@ function run(act, data, prev)
     }
 }
 
-// Esc unwinds one step: close the card, drop a pending choice, return to the map, then open the menu.
+// Esc unwinds one step: close the card, drop an armed selection, avoid a pending encounter,
+// return to the map, then open the menu.
 function back()
 {
     if (system.close_help())
@@ -75,6 +76,10 @@ function back()
     else if (ui.armed)
     {
         ui.armed = null;
+    }
+    else if (ui.state.pending)
+    {
+        answer_pending(ui.state, false);
     }
     else if (!locked())
     {
