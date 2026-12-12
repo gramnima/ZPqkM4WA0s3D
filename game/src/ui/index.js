@@ -35,14 +35,39 @@ function go(screen)
 {
     if (!locked())
     {
+        if (ui.screen === "gear" && screen !== "gear")
+        {
+            gear.on_leave();
+        }
         ui.screen = screen;
         ui.armed = null;
+    }
+}
+
+function ground_count()
+{
+    return ui.state.ground[ui.state.place]?.length ?? 0;
+}
+
+// Run one handler; a fight or search that leaves new items here opens the loot view.
+function run(act, data, prev)
+{
+    const place = ui.state.place;
+    const before = ground_count();
+    HANDLERS[act](data, prev);
+    if (gear.LOOT_ACTS.includes(act) && ui.state.place === place && ground_count() > before && !locked())
+    {
+        gear.open_loot(before);
     }
 }
 
 // Esc unwinds one step: close the card, drop a pending choice, return to the map, then open the menu.
 function back()
 {
+    if (system.close_help())
+    {
+        return;
+    }
     if (ui.popup)
     {
         ui.popup = null;
@@ -82,6 +107,10 @@ export function mount(world)
     start_run(random_seed());
     document.addEventListener("click", on_click);
     document.addEventListener("keydown", on_key);
+    document.addEventListener("dragstart", on_drag_start);
+    document.addEventListener("dragover", on_drag_over);
+    document.addEventListener("drop", on_drop);
+    explore.mount_events();
     render();
 }
 
@@ -99,7 +128,39 @@ function on_click(ev)
     }
     const prev = ui.armed;
     ui.armed = null;
-    handler(el.dataset, prev);
+    run(el.dataset.act, el.dataset, prev);
+    render();
+}
+
+// Drag a bag row ([data-drag] = bag index) onto a [data-drop] target: runs the "drop_<kind>" handler.
+function on_drag_start(ev)
+{
+    const row = ev.target.closest?.("[data-drag]");
+    if (row)
+    {
+        ev.dataTransfer.setData("text/plain", row.dataset.drag);
+    }
+}
+
+function on_drag_over(ev)
+{
+    if (ev.target.closest?.("[data-drop]"))
+    {
+        ev.preventDefault();
+    }
+}
+
+function on_drop(ev)
+{
+    const target = ev.target.closest?.("[data-drop]");
+    const handler = target && HANDLERS[`drop_${target.dataset.drop}`];
+    if (!handler)
+    {
+        return;
+    }
+    ev.preventDefault();
+    ui.armed = null;
+    run(`drop_${target.dataset.drop}`, { ...target.dataset, index: ev.dataTransfer.getData("text/plain") }, null);
     render();
 }
 
@@ -125,7 +186,8 @@ function render_top()
         button("screen", `${s.label} <small>${label_of(`screen_${s.id}`)}</small>`, { id: s.id }, { cls: s.id === ui.screen ? "tab on" : "tab", disabled: locked() })).join("");
     const parts = p.parts.map((part) =>
         `<span class="chip ${STAGE_CLASS[stage_of(part.d).name]}" title="${esc(part.name)} ${pct(part.d)}">${esc(part.name)}</span>`).join("");
-    return `<nav class="tabs">${tabs}</nav>
+    const help = button("help", `說明 <small>${label_of("help")}</small>`, {}, { cls: "tab" });
+    return `<nav class="tabs">${tabs}${help}</nav>
         <div class="strip">
             <span><b>${clock_text(state.clock)}</b> <span class="${night ? "night" : "day"}">${night ? "黑夜" : "白晝"}</span>
                 <small class="dim">夜長 ${night_hours(state.clock)} hr . 封路倒數 ${RUN_LENGTH_HOURS - state.clock} hr</small></span>
@@ -151,5 +213,8 @@ function render()
     const card = document.getElementById("card");
     card.hidden = !inspect.active();
     card.innerHTML = inspect.active() ? inspect.render() : "";
+    const help = document.getElementById("help");
+    help.hidden = !system.help_active();
+    help.innerHTML = system.help_active() ? system.render_help() : "";
     document.querySelectorAll(".scroll-end").forEach((el) => { el.scrollTop = el.scrollHeight; });
 }

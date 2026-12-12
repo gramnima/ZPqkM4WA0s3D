@@ -1,4 +1,4 @@
-import { ITEMS, DEFAULT_ITEM } from "./config.js";
+import { ITEMS, DEFAULT_ITEM, LOG_MAX } from "./config.js";
 import { is_broken } from "./body.js";
 
 export function clamp(v, lo, hi)
@@ -14,7 +14,7 @@ export function pct(v)
 export function add_log(state, text, kind = "")
 {
     state.log.push({ text, kind, clock: state.clock });
-    if (state.log.length > 200)
+    if (state.log.length > LOG_MAX)
     {
         state.log.shift();
     }
