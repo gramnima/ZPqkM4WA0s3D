@@ -2,7 +2,8 @@
 // The map zooms (wheel, +/-), pans (drag), centers on you, or fits what you know.
 
 import { GOAL_PLACE, KNOWLEDGE_EXACT_DANGER, REST_MAX_HOURS } from "../config.js";
-import { busy, visible_edges, exits, danger_text, travel_cost, travel, rest, search, trade_open, light_torch, is_night } from "../game.js";
+import { busy, visible_edges, exits, danger_text, travel_cost, travel, rest, search, trade_open, light_torch, is_night, label } from "../game.js";
+import { node_danger } from "../world.js";
 import { item_def } from "../util.js";
 import { ui, esc, expand_refs, clock_text, button, inspect_button } from "./ctx.js";
 import { add_commands } from "./keys.js";
@@ -14,6 +15,15 @@ const MAP_MIN_ZOOM_VIEW = 160;
 const ZOOM_STEP = 1.2;
 const DRAG_THRESHOLD = 4;
 const LOG_TAIL = 60;
+
+// What each sub-node type means, in words (numbers live in config SUBNODE_TYPES).
+const TYPE_NOTES =
+{
+    "空地": "沒有特別之處",
+    "資源點": "比較容易找到物資",
+    "巢穴": "危險, 但打贏掉得比較多",
+    "營地": "休息比較安全, 物資少",
+};
 
 // The player's own view of the map; null means "fit what is known". Tied to the run's seed.
 let view = null;
@@ -234,9 +244,12 @@ function render_map()
         const act = exit ? ` data-act="travel" data-id="${exit.id}"` : "";
         const danger = state.lingering[n.id] ? `<text class="lingering" x="${n.x}" y="${n.y - 18}">!</text>` : "";
         return `<g class="${cls}"${act}><circle cx="${n.x}" cy="${n.y}" r="${here ? 14 : 10}"/>
-            <text x="${n.x}" y="${n.y + 28}">${esc(n.id)}</text>${danger}${exit ? render_preview(n, exit) : ""}</g>`;
+            <text x="${n.x}" y="${n.y + 28}" class="${n.type ? `sub t-${n.type}` : ""}">${esc(n.name)}</text>${danger}${exit ? render_preview(n, exit) : ""}</g>`;
     }).join("");
-    return lines + circles;
+    // Each known region is named once, above its hub.
+    const regions = known_nodes().filter((n) => n.region && n.id === `${n.region}-1`)
+        .map((n) => `<text class="region-label" x="${n.x}" y="${n.y - 26}">${esc(n.region)}</text>`).join("");
+    return lines + regions + circles;
 }
 
 // Route preview: shown while the pointer rests on a node you can travel to.
@@ -256,13 +269,14 @@ function render_preview(n, e)
         ${lines.map((l, i) => `<text x="${n.x}" y="${y + 18 + i * 16}">${esc(l)}</text>`).join("")}</g>`;
 }
 
-function place_danger_text(def)
+function place_danger_text(node)
 {
+    const danger = node_danger(node);
     if (ui.state.player.base.knowledge >= KNOWLEDGE_EXACT_DANGER)
     {
-        return `${(def.danger * 100).toFixed(1)}%/hr`;
+        return `${(danger * 100).toFixed(1)}%/hr`;
     }
-    return def.danger < 0.04 ? "低" : def.danger < 0.08 ? "中" : "高";
+    return danger < 0.04 ? "低" : danger < 0.08 ? "中" : "高";
 }
 
 function render_node()
@@ -271,14 +285,18 @@ function render_node()
     const node = state.map.nodes[state.place];
     const def = node.def;
     const locked = busy(state);
-    let html = `<h2>${esc(node.id)} ${inspect_button("node", node.id)}</h2>`;
+    let html = `<h2>${esc(label(state, node.id))} ${inspect_button("node", node.id)}</h2>`;
     if (node.description)
     {
         html += `<p class="dim">${esc(expand_refs(node.description))}</p>`;
     }
 
     // Everything around you, in one list.
-    const around = [`地形 ${esc(def.tags.join(", "))}`, `停留危險 ${place_danger_text(def)}${is_night(state.clock) ? " (夜晚加倍)" : ""}`];
+    const around = [`地形 ${esc(def.tags.join(", "))}`, `停留危險 ${place_danger_text(node)}${is_night(state.clock) ? " (夜晚加倍)" : ""}`];
+    if (node.type)
+    {
+        around.unshift(`${esc(node.type)}: ${TYPE_NOTES[node.type]}`);
+    }
     if (def.shop)
     {
         around.push(trade_open(state) ? "商人營業中" : "商人只在白晝營業");
@@ -304,7 +322,7 @@ function render_node()
         const info = e.blocked ? "封路" : cost_text(e);
         const group = state.lingering[e.to];
         const warn = group ? `<br><small class="bad">敵人留守: ${esc(group.units.map((u) => u.name).join(", "))}</small>` : "";
-        return `<li><span>${esc(e.to)}${tag} <small class="dim">${info}</small>${warn}</span>
+        return `<li><span>${esc(label(state, e.to))}${tag} <small class="dim">${info}</small>${warn}</span>
             ${button("travel", "前往", { id: e.id }, { cls: "small", disabled: locked || e.blocked })}</li>`;
     }).join("")}</ul>`;
 

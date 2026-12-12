@@ -670,3 +670,22 @@ button.ghost
 {
     color: var(--bad);
 }
+
+/* regions */
+.region-label
+{
+    fill: var(--dim);
+    font-size: 15px;
+    text-anchor: middle;
+    opacity: 0.8;
+}
+
+.node text.sub
+{
+    font-size: 10px;
+    fill: var(--dim);
+}
+
+.node text.t-資源點 { fill: var(--good); }
+.node text.t-巢穴 { fill: var(--bad); }
+.node text.t-營地 { fill: #8aa4d9; }

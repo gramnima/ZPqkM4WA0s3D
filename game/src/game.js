@@ -8,10 +8,10 @@ import
     INFLATION_PER_DAY, SELL_RATIO, HEAL_SERVICE_VALUE, KNOWLEDGE_EXACT_DANGER, KNOWLEDGE_SEE_SHORTCUT,
     SHORTCUT_FIND_CHANCE, TRAVEL_STAMINA_PER_HOUR, SEARCH_STAMINA_PER_HOUR, REST_STAMINA_PER_HOUR,
     REGEN_PER_REST_HOUR, BROKEN_LEGS_TRAVEL_MULT, SEARCH_FIND_CHANCE, REST_DANGER_MULT, REST_MAX_HOURS, LOOT_CHANCE,
-    LUCK_LOOT, LINGER_HOURS, RARITY_WEIGHT, FIRE_ENCOUNTER_MULT, MOB_STATS, PLAYER_BASE, PLAYER_PARTS,
+    LUCK_LOOT, LINGER_HOURS, RARITY_WEIGHT, FIRE_ENCOUNTER_MULT, MOB_STATS, PLAYER_BASE, PLAYER_PARTS, SUBNODE_TYPES,
 } from "./config.js";
 import { make_rng } from "./rng.js";
-import { build_map, make_mob_units, mob_matches_place, mob_matches_time } from "./world.js";
+import { build_map, make_mob_units, mob_matches_place, mob_matches_time, node_danger, place_of, node_label } from "./world.js";
 import { is_broken, regen_part, repair_part, stamina_scale, move_part, stage_of } from "./body.js";
 import { start_combat, end_player_turn } from "./combat.js";
 import { add_log, item_def, pct } from "./util.js";
@@ -105,6 +105,20 @@ function advance_hour(state)
 export function busy(state)
 {
     return !!(state.combat || state.pending || state.over);
+}
+
+// ---- Nodes: a settlement, or a sub-node inside a wild region ----
+
+export function label(state, id)
+{
+    return node_label(state.map.nodes[id]);
+}
+
+// Modifiers of a region sub-node's type; settlements have none.
+function type_mods(state, id)
+{
+    const node = state.map.nodes[id];
+    return node.type ? SUBNODE_TYPES[node.type] : { danger: 1, find: 1, loot: 0, rest_danger: 1 };
 }
 
 // ---- Economy ----
@@ -388,7 +402,7 @@ function encounter(state, origin)
     const night = is_night(state.clock);
     const torch = night && state.torch_hours > 0;
     const pool = state.world.mobs
-        .filter((m) => MOB_STATS[m.id] && mob_matches_place(m, state.place) && mob_matches_time(m, night))
+        .filter((m) => MOB_STATS[m.id] && mob_matches_place(m, place_of(state.map.nodes[state.place])) && mob_matches_time(m, night))
         .map((m) => [m, (RARITY_WEIGHT[m.rarity] ?? 1) * (torch ? FIRE_ENCOUNTER_MULT[m.id] ?? 1 : 1)]);
     const mob = state.rng.weighted(pool);
     if (!mob)
@@ -469,7 +483,7 @@ export function travel(state, edge_id)
     state.player.stamina = Math.max(0, state.player.stamina - cost.stamina);
     state.prev_place = state.place;
     state.place = e.to;
-    add_log(state, `走了 ${cost.hours} hr, 抵達${e.to}.`);
+    add_log(state, `走了 ${cost.hours} hr, 抵達${label(state, e.to)}.`);
     if (!arrive(state, e.from) && state.rng.chance(1 - safe))
     {
         encounter(state, e.from);
@@ -532,7 +546,7 @@ export function rest(state, hours, until = null)
         return;
     }
     const p = state.player;
-    const node_risk = state.map.nodes[state.place].def.danger * REST_DANGER_MULT;
+    const node_risk = node_danger(state.map.nodes[state.place]) * REST_DANGER_MULT * type_mods(state, state.place).rest_danger;
     const goals =
     {
         morning: { done: () => hour_of(state.clock) === DAY_START_HOUR, text: "天亮了." },
@@ -569,10 +583,11 @@ export function search(state, hours)
         return;
     }
     const p = state.player;
-    const def = state.map.nodes[state.place].def;
+    const node = state.map.nodes[state.place];
+    const def = node.def;
     const result = step_hours(state, hours, () =>
     {
-        const find_chance = (SEARCH_FIND_CHANCE + p.base.lucky * 0.01) * stamina_scale(p);
+        const find_chance = (SEARCH_FIND_CHANCE + p.base.lucky * 0.01) * stamina_scale(p) * type_mods(state, state.place).find;
         p.stamina = Math.max(0, p.stamina - SEARCH_STAMINA_PER_HOUR);
         if (state.rng.chance(find_chance))
         {
@@ -598,10 +613,10 @@ export function search(state, hours)
             if (e.shortcut && e.from === state.place && !edge_known(state, e) && state.rng.chance(SHORTCUT_FIND_CHANCE))
             {
                 state.found_shortcuts.add(key);
-                add_log(state, `發現一條通往${e.to}的捷徑.`, "good");
+                add_log(state, `發現一條通往${label(state, e.to)}的捷徑.`, "good");
             }
         }
-        return state.rng.chance(hour_risk(state, def.danger));
+        return state.rng.chance(hour_risk(state, node_danger(node)));
     });
     after_steps(state, "搜索", result);
 }
@@ -611,7 +626,7 @@ export function search(state, hours)
 function drop_loot(state, unit)
 {
     const ground = ground_at(state, state.combat.place);
-    const chance = LOOT_CHANCE + state.player.base.lucky * LUCK_LOOT;
+    const chance = LOOT_CHANCE + state.player.base.lucky * LUCK_LOOT + type_mods(state, state.combat.place).loot;
     for (const part of unit.parts)
     {
         // A broken outer part's loot is ruined; the core's loot comes with the kill.
@@ -671,7 +686,7 @@ export function finish_combat(state)
     state.player.stamina = Math.max(0, state.player.stamina - cost.stamina);
     state.prev_place = state.place;
     state.place = road.to;
-    add_log(state, `你逃回${road.to} (${cost.hours} hr). 敵人留在${c.place}.`, "warn");
+    add_log(state, `你逃回${label(state, road.to)} (${cost.hours} hr). 敵人留在${label(state, c.place)}.`, "warn");
     arrive(state, c.place);
     check_goal(state);
 }
