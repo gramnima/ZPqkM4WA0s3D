@@ -1,0 +1,155 @@
+// UI entry: the screen bar, screen switching, the modal layer and input dispatch.
+// Every click (data-act) or key runs one handler, then the whole UI re-renders.
+
+import { RUN_LENGTH_HOURS } from "../config.js";
+import { is_night, night_hours } from "../game.js";
+import { stage_of, stamina_scale } from "../body.js";
+import { pct } from "../util.js";
+import { ui, STAGE_CLASS, esc, clock_text, button, meter, locked, random_seed, start_run } from "./ctx.js";
+import { add_commands, handle_key, label_of } from "./keys.js";
+import * as explore from "./explore.js";
+import * as gear from "./gear.js";
+import * as combat_view from "./combat_view.js";
+import * as dialogue from "./dialogue.js";
+import * as journal from "./journal.js";
+import * as system from "./system.js";
+import * as inspect from "./inspect.js";
+
+const SCREENS =
+[
+    { id: "explore", label: "探索", module: explore, key: "m" },
+    { id: "gear", label: "整備", module: gear, key: "i" },
+    { id: "journal", label: "日誌", module: journal, key: "j" },
+    { id: "system", label: "系統", module: system, key: "o" },
+];
+
+// Shown over the screen, highest first. Only the first active one renders.
+const MODALS =
+[
+    { active: system.over_active, render: system.render_over, cls: "over-layer" },
+    { active: combat_view.active, render: combat_view.render, cls: "combat-layer" },
+    { active: dialogue.active, render: dialogue.render, cls: "dialogue-layer" },
+];
+
+function go(screen)
+{
+    if (!locked())
+    {
+        ui.screen = screen;
+        ui.armed = null;
+    }
+}
+
+// Esc unwinds one step: close the card, drop a pending choice, return to the map, then open the menu.
+function back()
+{
+    if (ui.popup)
+    {
+        ui.popup = null;
+    }
+    else if (ui.armed)
+    {
+        ui.armed = null;
+    }
+    else if (!locked())
+    {
+        ui.screen = ui.screen === "explore" ? "system" : "explore";
+    }
+}
+
+const HANDLERS =
+{
+    ...explore.handlers,
+    ...gear.handlers,
+    ...combat_view.handlers,
+    ...dialogue.handlers,
+    ...journal.handlers,
+    ...system.handlers,
+    ...inspect.handlers,
+    screen: (d) => go(d.id),
+    cancel: () => {},
+};
+
+add_commands([
+    ...SCREENS.map((s) => ({ id: `screen_${s.id}`, label: `開啟${s.label}`, group: "畫面", key: s.key, run: () => go(s.id) })),
+    { id: "toggle_map_gear", label: "地圖與整備互換", group: "畫面", key: "Tab", run: () => go(ui.screen === "gear" ? "explore" : "gear") },
+    { id: "back", label: "返回 / 選單", group: "畫面", key: "Escape", run: back },
+]);
+
+export function mount(world)
+{
+    ui.world = world;
+    start_run(random_seed());
+    document.addEventListener("click", on_click);
+    document.addEventListener("keydown", on_key);
+    render();
+}
+
+function on_click(ev)
+{
+    const el = ev.target.closest("[data-act]");
+    if (!el || el.disabled)
+    {
+        return;
+    }
+    const handler = HANDLERS[el.dataset.act];
+    if (!handler)
+    {
+        return;
+    }
+    const prev = ui.armed;
+    ui.armed = null;
+    handler(el.dataset, prev);
+    render();
+}
+
+function on_key(ev)
+{
+    if (ev.target.closest?.("input, textarea, select"))
+    {
+        return;
+    }
+    if (handle_key(ev))
+    {
+        ev.preventDefault();
+        render();
+    }
+}
+
+function render_top()
+{
+    const state = ui.state;
+    const p = state.player;
+    const night = is_night(state.clock);
+    const tabs = SCREENS.map((s) =>
+        button("screen", `${s.label} <small>${label_of(`screen_${s.id}`)}</small>`, { id: s.id }, { cls: s.id === ui.screen ? "tab on" : "tab", disabled: locked() })).join("");
+    const parts = p.parts.map((part) =>
+        `<span class="chip ${STAGE_CLASS[stage_of(part.d).name]}" title="${esc(part.name)} ${pct(part.d)}">${esc(part.name)}</span>`).join("");
+    return `<nav class="tabs">${tabs}</nav>
+        <div class="strip">
+            <span><b>${clock_text(state.clock)}</b> <span class="${night ? "night" : "day"}">${night ? "黑夜" : "白晝"}</span>
+                <small class="dim">夜長 ${night_hours(state.clock)} hr . 封路倒數 ${RUN_LENGTH_HOURS - state.clock} hr</small></span>
+            ${state.torch_hours ? `<span class="accent-text">火把 ${state.torch_hours} hr</span>` : ""}
+            <span class="stamina-box">精力 ${Math.round(p.stamina)}/${p.base.max_stamina} <small class="dim">x${stamina_scale(p).toFixed(2)}</small>${meter(p.stamina, p.base.max_stamina, "stamina")}</span>
+            <span>銅幣 ${state.coins}</span>
+            <span>背包 ${state.bag.length}/${p.base.bag_slots}</span>
+            <span class="chips">${parts}</span>
+        </div>`;
+}
+
+function render()
+{
+    document.getElementById("top").innerHTML = render_top();
+    const screen = SCREENS.find((s) => s.id === ui.screen) ?? SCREENS[0];
+    document.getElementById("screen").innerHTML = screen.module.render();
+    const modal = MODALS.find((m) => m.active());
+    const layer = document.getElementById("modal");
+    layer.hidden = !modal;
+    layer.className = modal?.cls ?? "";
+    layer.innerHTML = modal ? modal.render() : "";
+    // The inspect card floats above everything, combat included.
+    const card = document.getElementById("card");
+    card.hidden = !inspect.active();
+    card.innerHTML = inspect.active() ? inspect.render() : "";
+    document.querySelectorAll(".scroll-end").forEach((el) => { el.scrollTop = el.scrollHeight; });
+}

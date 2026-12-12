@@ -1,5 +1,5 @@
 import { load_world } from "./world.js";
-import { mount } from "./ui.js";
+import { mount } from "./ui/index.js";
 
 try
 {
@@ -7,5 +7,5 @@ try
 }
 catch (err)
 {
-    document.getElementById("node").textContent = `無法載入 world.json: ${err.message}`;
+    document.getElementById("screen").textContent = `無法載入 world.json: ${err.message}`;
 }

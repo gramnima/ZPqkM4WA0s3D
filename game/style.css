@@ -31,37 +31,117 @@ body
 #app
 {
     display: grid;
-    grid-template-columns: 280px 1fr 340px;
+    grid-template-rows: auto 1fr;
     height: 100vh;
 }
 
-aside
+/* top: screen bar and status strip */
+#top
+{
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 6px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+}
+
+.tabs
+{
+    display: flex;
+    gap: 4px;
+}
+
+button.tab small
+{
+    color: var(--dim);
+    font-size: 11px;
+}
+
+button.tab.on
+{
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.strip
+{
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 13px;
+}
+
+.stamina-box
+{
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.stamina-box .bar
+{
+    width: 80px;
+}
+
+.chips
+{
+    display: inline-flex;
+    gap: 3px;
+}
+
+.chip
+{
+    font-size: 11px;
+    padding: 0 5px;
+    border-radius: 3px;
+    color: var(--bg);
+}
+
+.chip.s0 { background: var(--s0); }
+.chip.s1 { background: var(--s1); }
+.chip.s2 { background: var(--s2); }
+.chip.s3 { background: var(--s3); }
+
+#body
+{
+    position: relative;
+    min-height: 0;
+}
+
+#screen
+{
+    height: 100%;
+}
+
+.panel
 {
     background: var(--panel);
     padding: 12px 14px;
     overflow-y: auto;
+    min-height: 0;
 }
 
-#status
+/* explore screen */
+.explore
 {
-    border-right: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    height: 100%;
 }
 
-#node
+.explore > .panel
 {
     border-left: 1px solid var(--line);
 }
 
-main
+.explore-main
 {
     display: grid;
-    grid-template-rows: 1fr 200px;
+    grid-template-rows: 1fr 180px;
     min-width: 0;
-}
-
-#stage
-{
-    position: relative;
     min-height: 0;
 }
 
@@ -79,12 +159,35 @@ main
     font-size: 13px;
 }
 
-#log p, .combat-log p
+/* gear, journal, system screens */
+.gear
+{
+    display: grid;
+    grid-template-columns: 300px 1fr 1fr;
+    gap: 1px;
+    background: var(--line);
+    height: 100%;
+}
+
+.journal, .system
+{
+    height: 100%;
+    display: grid;
+}
+
+.journal .panel, .system .panel
+{
+    max-width: 760px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+#log p, .combat-log p, .journal p
 {
     margin: 2px 0;
 }
 
-#log b
+#log b, .journal b
 {
     color: var(--dim);
     font-weight: normal;
@@ -383,14 +486,71 @@ ul.items li > span:last-child
     font-size: 16px;
 }
 
-/* combat and end overlay */
-#overlay
+/* modal layer: combat, dialogue, end card */
+#modal
 {
     position: absolute;
     inset: 0;
     background: #15120fee;
     overflow-y: auto;
+}
+
+#modal.over-layer, #modal.dialogue-layer
+{
     padding: 16px;
+}
+
+.combat
+{
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    height: 100%;
+}
+
+.combat-main
+{
+    padding: 16px;
+    overflow-y: auto;
+}
+
+.combat > .panel
+{
+    border-left: 1px solid var(--line);
+}
+
+.dialogue
+{
+    max-width: 520px;
+    margin: 20vh auto 0;
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    border-radius: 10px;
+    padding: 16px 20px;
+}
+
+/* inspect card, above everything */
+#card
+{
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 5;
+}
+
+.card
+{
+    width: 300px;
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    border-radius: 10px;
+    padding: 4px 14px 10px;
+    box-shadow: 0 6px 24px #000a;
+}
+
+button.ghost
+{
+    background: none;
+    color: var(--dim);
 }
 
 .combat .enemies
