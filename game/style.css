@@ -319,9 +319,23 @@ button.part.target
     cursor: pointer;
 }
 
-button.part.target:hover
+button.part.target:hover, button.part.target.cursor
 {
     background: #d9822b22;
+}
+
+button.part.target.cursor
+{
+    outline: 2px solid var(--accent);
+}
+
+kbd
+{
+    font: 11px/1 monospace;
+    padding: 1px 4px;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    opacity: 0.7;
 }
 
 button
