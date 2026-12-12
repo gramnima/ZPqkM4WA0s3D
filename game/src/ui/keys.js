@@ -78,6 +78,11 @@ export function normalize_key(ev)
 // Returns true when a command ran.
 export function handle_key(ev)
 {
+    // Held keys repeat; act once per press.
+    if (ev.repeat)
+    {
+        return false;
+    }
     const key = normalize_key(ev);
     if (!key)
     {
