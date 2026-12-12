@@ -61,6 +61,7 @@ export const BROKEN_LEGS_TRAVEL_MULT = 2.5;
 // ---- Search and rest ----
 export const SEARCH_FIND_CHANCE = 0.35;
 export const REST_DANGER_MULT = 0.5;
+export const REST_MAX_HOURS = 24;      // cap for "rest until morning / until rested"
 export const TORCH_HOURS = 6;
 
 // ---- Combat (draft §9) ----

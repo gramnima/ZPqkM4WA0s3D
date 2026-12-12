@@ -82,6 +82,7 @@ export function mount(world)
     start_run(random_seed());
     document.addEventListener("click", on_click);
     document.addEventListener("keydown", on_key);
+    explore.mount_events();
     render();
 }
 

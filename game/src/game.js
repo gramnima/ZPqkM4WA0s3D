@@ -7,7 +7,7 @@ import
     DAY_START_HOUR, BASE_NIGHT_HOURS, NIGHT_GROWTH_PER_DAY, MAX_NIGHT_HOURS, NIGHT_DANGER_MULT,
     INFLATION_PER_DAY, SELL_RATIO, HEAL_SERVICE_VALUE, KNOWLEDGE_EXACT_DANGER, KNOWLEDGE_SEE_SHORTCUT,
     SHORTCUT_FIND_CHANCE, TRAVEL_STAMINA_PER_HOUR, SEARCH_STAMINA_PER_HOUR, REST_STAMINA_PER_HOUR,
-    REGEN_PER_REST_HOUR, BROKEN_LEGS_TRAVEL_MULT, SEARCH_FIND_CHANCE, REST_DANGER_MULT, LOOT_CHANCE,
+    REGEN_PER_REST_HOUR, BROKEN_LEGS_TRAVEL_MULT, SEARCH_FIND_CHANCE, REST_DANGER_MULT, REST_MAX_HOURS, LOOT_CHANCE,
     LUCK_LOOT, LINGER_HOURS, RARITY_WEIGHT, FIRE_ENCOUNTER_MULT, MOB_STATS, PLAYER_BASE, PLAYER_PARTS,
 } from "./config.js";
 import { make_rng } from "./rng.js";
@@ -477,24 +477,28 @@ export function travel(state, edge_id)
     check_goal(state);
 }
 
-function step_hours(state, hours, per_hour)
+// Steps hour by hour. Stops on an encounter, and otherwise when day and night flip;
+// a goal (rest until morning or until rested) replaces the flip rule with its own check.
+function step_hours(state, hours, per_hour, goal = null)
 {
     const night_at_start = is_night(state.clock);
     let done = 0;
     let met = false;
     let flipped = false;
+    let reached = false;
     while (done < hours && !state.over)
     {
         advance_hour(state);
         done++;
         met = per_hour();
         flipped = is_night(state.clock) !== night_at_start;
-        if (met || flipped)
+        reached = !!goal && goal.done();
+        if (met || reached || (!goal && flipped))
         {
             break;
         }
     }
-    return { done, met, flipped };
+    return { done, met, flipped: !goal && flipped, reached: reached && goal.text };
 }
 
 function after_steps(state, verb, result)
@@ -503,6 +507,10 @@ function after_steps(state, verb, result)
     if (result.met)
     {
         text += " 被打斷了.";
+    }
+    else if (result.reached)
+    {
+        text += ` ${result.reached}`;
     }
     else if (result.flipped)
     {
@@ -515,7 +523,9 @@ function after_steps(state, verb, result)
     }
 }
 
-export function rest(state, hours)
+// until: null (rest `hours`), "morning" (until day starts) or "rested" (until stamina is full).
+// Long rests still cap at REST_MAX_HOURS and are still interrupted by encounters.
+export function rest(state, hours, until = null)
 {
     if (busy(state))
     {
@@ -523,13 +533,33 @@ export function rest(state, hours)
     }
     const p = state.player;
     const node_risk = state.map.nodes[state.place].def.danger * REST_DANGER_MULT;
-    const result = step_hours(state, hours, () =>
+    const goals =
+    {
+        morning: { done: () => hour_of(state.clock) === DAY_START_HOUR, text: "天亮了." },
+        rested: { done: () => p.stamina >= p.base.max_stamina, text: "精力恢復滿了." },
+    };
+    const goal = goals[until] ?? null;
+    if (goal?.done())
+    {
+        return;
+    }
+    const result = step_hours(state, goal ? REST_MAX_HOURS : hours, () =>
     {
         p.stamina = Math.min(p.base.max_stamina, p.stamina + REST_STAMINA_PER_HOUR);
         p.parts.forEach((part) => regen_part(part, REGEN_PER_REST_HOUR));
         return state.rng.chance(hour_risk(state, node_risk));
-    });
+    }, goal);
     after_steps(state, "休息", result);
+}
+
+// Light a torch from the bag without opening the gear screen.
+export function light_torch(state)
+{
+    const index = state.bag.findIndex((name) => item_def(name).kind === "light");
+    if (index >= 0)
+    {
+        use_item(state, index);
+    }
 }
 
 export function search(state, hours)
