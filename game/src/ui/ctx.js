@@ -2,7 +2,9 @@
 // index.js re-renders everything after each click or key.
 
 import { new_run, day_of, hour_of, busy, bag_weight, trade_open, sell_price } from "../game.js";
-import { stage_of, is_broken } from "../body.js";
+import { PLAYER_ACTIONS } from "../config.js";
+import { stage_of, is_broken, eff_speed, stamina_scale } from "../body.js";
+import { attack_value, defense_value } from "../combat.js";
 import { item_def, pct } from "../util.js";
 
 export const STAGE_CLASS = { "完好": "s0", "輕傷": "s1", "重傷": "s2", "損毀": "s3" };
@@ -14,6 +16,9 @@ export const ui =
     armed: null,        // { kind: "attack", action } | { kind: "item", index } | { kind: "heal_service" }
     screen: "explore",  // explore | gear | journal | system
     popup: null,        // { kind, id } for the inspect card
+    bag_filter: "all",  // a BAG_FILTERS id
+    side: "ground",     // the gear screen's right column: ground | shop
+    loot_start: null,   // ground index where fresh loot begins, while the loot view is open
 };
 
 export function random_seed()
@@ -27,6 +32,9 @@ export function start_run(seed)
     ui.armed = null;
     ui.screen = "explore";
     ui.popup = null;
+    ui.bag_filter = "all";
+    ui.side = "ground";
+    ui.loot_start = null;
 }
 
 // Combat, a pending question or the end of the run hold the player in place.
@@ -122,8 +130,31 @@ export function picking_part()
     return ui.armed?.kind === "item" || ui.armed?.kind === "heal_service";
 }
 
-// Body parts with their equipment. While an item or service waits for a part, each part gets a pick button.
-export function render_body()
+// The five stats with where they come from: base value, then what parts, gear and stamina make of it.
+function render_stats()
+{
+    const p = ui.state.player;
+    const b = p.base;
+    return `<div class="stats">
+        <span>攻 ${b.attack}</span><span>防 ${b.defense}</span><span>速 ${b.speed} <small class="dim">實 ${eff_speed(p).toFixed(1)}</small></span>
+        <span>知 ${b.knowledge}</span><span>運 ${b.lucky}</span>
+        <span class="dim">精力表現 x${stamina_scale(p).toFixed(2)}</span>
+    </div>`;
+}
+
+// What one part does in a fight right now: attack of each of its actions, and its defense.
+function part_numbers(p, part)
+{
+    const bits = part.actions
+        .filter((a) => PLAYER_ACTIONS[a]?.kind === "attack")
+        .map((a) => `${a} 攻 ${attack_value(p, part, PLAYER_ACTIONS[a].power).toFixed(1)}`);
+    bits.push(`防 ${defense_value(p, part).toFixed(1)}`);
+    return bits.join(" . ");
+}
+
+// Body parts with the gear mounted on them. Bag items can be dropped on a part;
+// while an item or service waits for a part, each part also gets a pick button.
+export function render_body(opts = {})
 {
     const state = ui.state;
     const p = state.player;
@@ -134,18 +165,34 @@ export function render_body()
         const gear = p.equip[part.id];
         const pick = picking ? button("target_self", "選擇", { part: part.id }, { cls: "small accent" }) : "";
         const off = gear && !busy(state) ? button("unequip", "卸下", { slot: part.id }, { cls: "small" }) : "";
-        return `<div class="part">
+        const broken = is_broken(part);
+        const gear_line = gear
+            ? `<div class="row gear-slot${broken ? " off" : ""}"><span>${esc(gear)} <small class="dim">${item_text(item_def(gear))}</small>${broken ? " <b class=\"bad\">失效</b>" : ""}</span><span>${off} ${inspect_button("item", gear)}</span></div>`
+            : `<div class="gear-slot empty dim">(空)</div>`;
+        return `<div class="part" data-drop="part" data-part="${esc(part.id)}">
             <div class="row"><span>${esc(part.name)}${part.core ? " <em>核心</em>" : ""}</span><span>${pct(part.d)} ${stage.name}</span></div>
             ${part_bar(part.d)}
-            <div class="row dim"><span>${esc(part.actions.join(", ") || "-")}</span><span>${gear ? `${esc(gear)}${is_broken(part) ? " (失效)" : ""} ${off}` : ""}</span></div>
+            ${gear_line}
+            <div class="dim small-text">${part_numbers(p, part)}</div>
             ${pick}
         </div>`;
     }).join("");
     const hint = picking ? `<p class="accent-text">選擇部位 ${button("cancel", "取消", {}, { cls: "small" })}</p>` : "";
-    return `${hint}${parts}`;
+    return `${opts.stats ? render_stats() : ""}${hint}${parts}`;
 }
 
-export function render_bag(in_combat)
+export const BAG_FILTERS =
+[
+    { id: "all", label: "全部", kinds: null },
+    { id: "food", label: "食物", kinds: ["food"] },
+    { id: "heal", label: "醫療", kinds: ["heal", "repair"] },
+    { id: "equip", label: "裝備", kinds: ["equip"] },
+    { id: "light", label: "照明", kinds: ["light"] },
+    { id: "material", label: "素材", kinds: ["material"] },
+];
+
+// opts.filter: a BAG_FILTERS id. While a ground item waits for a swap, each row offers itself.
+export function render_bag(in_combat, opts = {})
 {
     const state = ui.state;
     const p = state.player;
@@ -154,18 +201,27 @@ export function render_bag(in_combat)
     {
         return `${head}<p class="dim">背包是空的.</p>`;
     }
+    const kinds = BAG_FILTERS.find((f) => f.id === opts.filter)?.kinds;
+    const swapping = ui.armed?.kind === "swap";
     const trading = !in_combat && trade_open(state) && !busy(state);
-    return `${head}<ul class="items">${state.bag.map((name, index) =>
+    const rows = state.bag.map((name, index) =>
     {
         const def = item_def(name);
+        if (kinds && !kinds.includes(def.kind))
+        {
+            return "";
+        }
         const usable = ["food", "heal", "repair", "light", "equip"].includes(def.kind);
         const use_label = def.kind === "equip" ? "裝備" : "使用";
         const can_use = usable && (!in_combat || state.combat.turn_ready) && !state.pending && !state.over;
-        return `<li><span>${esc(name)} <small class="dim">${item_text(def)}</small></span><span>
+        const swap = swapping ? button("swap_pick", "換掉這個", { index }, { cls: "small accent" }) : "";
+        return `<li draggable="${can_use}" data-drag="${index}"><span>${esc(name)} <small class="dim">${item_text(def)}</small></span><span>
+            ${swap}
             ${usable ? button("use", use_label, { index }, { cls: "small", disabled: !can_use }) : ""}
             ${in_combat ? "" : button("drop", "丟下", { index }, { cls: "small" })}
             ${trading ? button("sell", `賣 ${sell_price(state, name)}`, { index }, { cls: "small" }) : ""}
             ${inspect_button("item", name)}
         </span></li>`;
-    }).join("")}</ul>`;
+    }).join("");
+    return `${head}<ul class="items">${rows || "<li class=\"dim\">沒有這類物品.</li>"}</ul>`;
 }

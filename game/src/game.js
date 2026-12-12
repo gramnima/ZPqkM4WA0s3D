@@ -7,11 +7,11 @@ import
     DAY_START_HOUR, BASE_NIGHT_HOURS, NIGHT_GROWTH_PER_DAY, MAX_NIGHT_HOURS, NIGHT_DANGER_MULT,
     INFLATION_PER_DAY, SELL_RATIO, HEAL_SERVICE_VALUE, KNOWLEDGE_EXACT_DANGER, KNOWLEDGE_SEE_SHORTCUT,
     SHORTCUT_FIND_CHANCE, TRAVEL_STAMINA_PER_HOUR, SEARCH_STAMINA_PER_HOUR, REST_STAMINA_PER_HOUR,
-    REGEN_PER_REST_HOUR, BROKEN_LEGS_TRAVEL_MULT, SEARCH_FIND_CHANCE, REST_DANGER_MULT, LOOT_CHANCE,
-    LUCK_LOOT, LINGER_HOURS, RARITY_WEIGHT, FIRE_ENCOUNTER_MULT, MOB_STATS, PLAYER_BASE, PLAYER_PARTS,
+    REGEN_PER_REST_HOUR, BROKEN_LEGS_TRAVEL_MULT, SEARCH_FIND_CHANCE, REST_DANGER_MULT, REST_MAX_HOURS, LOOT_CHANCE,
+    LUCK_LOOT, LINGER_HOURS, RARITY_WEIGHT, FIRE_ENCOUNTER_MULT, MOB_STATS, PLAYER_BASE, PLAYER_PARTS, SUBNODE_TYPES,
 } from "./config.js";
 import { make_rng } from "./rng.js";
-import { build_map, make_mob_units, mob_matches_place, mob_matches_time } from "./world.js";
+import { build_map, make_mob_units, mob_matches_place, mob_matches_time, node_danger, place_of, node_label } from "./world.js";
 import { is_broken, regen_part, repair_part, stamina_scale, move_part, stage_of } from "./body.js";
 import { start_combat, end_player_turn } from "./combat.js";
 import { add_log, item_def, pct } from "./util.js";
@@ -105,6 +105,20 @@ function advance_hour(state)
 export function busy(state)
 {
     return !!(state.combat || state.pending || state.over);
+}
+
+// ---- Nodes: a settlement, or a sub-node inside a wild region ----
+
+export function label(state, id)
+{
+    return node_label(state.map.nodes[id]);
+}
+
+// Modifiers of a region sub-node's type; settlements have none.
+function type_mods(state, id)
+{
+    const node = state.map.nodes[id];
+    return node.type ? SUBNODE_TYPES[node.type] : { danger: 1, find: 1, loot: 0, rest_danger: 1 };
 }
 
 // ---- Economy ----
@@ -202,6 +216,28 @@ export function drop_item(state, index)
         return;
     }
     ground_at(state, state.place).push(state.bag.splice(index, 1)[0]);
+}
+
+// Full bag: leave one bag item on the ground and take a ground item in its place.
+// The item left behind goes to the front of the ground list. Returns true when swapped.
+export function swap_with_ground(state, bag_index, ground_index)
+{
+    const ground = ground_at(state, state.place);
+    const want = ground[ground_index];
+    if (state.combat || state.over || !state.bag[bag_index] || !want)
+    {
+        return false;
+    }
+    const left = state.bag.splice(bag_index, 1)[0];
+    if (!take_item(state, want))
+    {
+        state.bag.splice(bag_index, 0, left);
+        return false;
+    }
+    ground.splice(ground_index, 1);
+    ground.unshift(left);
+    add_log(state, `放下${left}, 拿起${want}.`);
+    return true;
 }
 
 // ---- Items (0 hr; in combat it takes the turn) ----
@@ -388,7 +424,7 @@ function encounter(state, origin)
     const night = is_night(state.clock);
     const torch = night && state.torch_hours > 0;
     const pool = state.world.mobs
-        .filter((m) => MOB_STATS[m.id] && mob_matches_place(m, state.place) && mob_matches_time(m, night))
+        .filter((m) => MOB_STATS[m.id] && mob_matches_place(m, place_of(state.map.nodes[state.place])) && mob_matches_time(m, night))
         .map((m) => [m, (RARITY_WEIGHT[m.rarity] ?? 1) * (torch ? FIRE_ENCOUNTER_MULT[m.id] ?? 1 : 1)]);
     const mob = state.rng.weighted(pool);
     if (!mob)
@@ -469,7 +505,7 @@ export function travel(state, edge_id)
     state.player.stamina = Math.max(0, state.player.stamina - cost.stamina);
     state.prev_place = state.place;
     state.place = e.to;
-    add_log(state, `走了 ${cost.hours} hr, 抵達${e.to}.`);
+    add_log(state, `走了 ${cost.hours} hr, 抵達${label(state, e.to)}.`);
     if (!arrive(state, e.from) && state.rng.chance(1 - safe))
     {
         encounter(state, e.from);
@@ -477,24 +513,28 @@ export function travel(state, edge_id)
     check_goal(state);
 }
 
-function step_hours(state, hours, per_hour)
+// Steps hour by hour. Stops on an encounter, and otherwise when day and night flip;
+// a goal (rest until morning or until rested) replaces the flip rule with its own check.
+function step_hours(state, hours, per_hour, goal = null)
 {
     const night_at_start = is_night(state.clock);
     let done = 0;
     let met = false;
     let flipped = false;
+    let reached = false;
     while (done < hours && !state.over)
     {
         advance_hour(state);
         done++;
         met = per_hour();
         flipped = is_night(state.clock) !== night_at_start;
-        if (met || flipped)
+        reached = !!goal && goal.done();
+        if (met || reached || (!goal && flipped))
         {
             break;
         }
     }
-    return { done, met, flipped };
+    return { done, met, flipped: !goal && flipped, reached: reached && goal.text };
 }
 
 function after_steps(state, verb, result)
@@ -503,6 +543,10 @@ function after_steps(state, verb, result)
     if (result.met)
     {
         text += " 被打斷了.";
+    }
+    else if (result.reached)
+    {
+        text += ` ${result.reached}`;
     }
     else if (result.flipped)
     {
@@ -515,21 +559,43 @@ function after_steps(state, verb, result)
     }
 }
 
-export function rest(state, hours)
+// until: null (rest `hours`), "morning" (until day starts) or "rested" (until stamina is full).
+// Long rests still cap at REST_MAX_HOURS and are still interrupted by encounters.
+export function rest(state, hours, until = null)
 {
     if (busy(state))
     {
         return;
     }
     const p = state.player;
-    const node_risk = state.map.nodes[state.place].def.danger * REST_DANGER_MULT;
-    const result = step_hours(state, hours, () =>
+    const node_risk = node_danger(state.map.nodes[state.place]) * REST_DANGER_MULT * type_mods(state, state.place).rest_danger;
+    const goals =
+    {
+        morning: { done: () => hour_of(state.clock) === DAY_START_HOUR, text: "天亮了." },
+        rested: { done: () => p.stamina >= p.base.max_stamina, text: "精力恢復滿了." },
+    };
+    const goal = goals[until] ?? null;
+    if (goal?.done())
+    {
+        return;
+    }
+    const result = step_hours(state, goal ? REST_MAX_HOURS : hours, () =>
     {
         p.stamina = Math.min(p.base.max_stamina, p.stamina + REST_STAMINA_PER_HOUR);
         p.parts.forEach((part) => regen_part(part, REGEN_PER_REST_HOUR));
         return state.rng.chance(hour_risk(state, node_risk));
-    });
+    }, goal);
     after_steps(state, "休息", result);
+}
+
+// Light a torch from the bag without opening the gear screen.
+export function light_torch(state)
+{
+    const index = state.bag.findIndex((name) => item_def(name).kind === "light");
+    if (index >= 0)
+    {
+        use_item(state, index);
+    }
 }
 
 export function search(state, hours)
@@ -539,10 +605,11 @@ export function search(state, hours)
         return;
     }
     const p = state.player;
-    const def = state.map.nodes[state.place].def;
+    const node = state.map.nodes[state.place];
+    const def = node.def;
     const result = step_hours(state, hours, () =>
     {
-        const find_chance = (SEARCH_FIND_CHANCE + p.base.lucky * 0.01) * stamina_scale(p);
+        const find_chance = (SEARCH_FIND_CHANCE + p.base.lucky * 0.01) * stamina_scale(p) * type_mods(state, state.place).find;
         p.stamina = Math.max(0, p.stamina - SEARCH_STAMINA_PER_HOUR);
         if (state.rng.chance(find_chance))
         {
@@ -568,10 +635,10 @@ export function search(state, hours)
             if (e.shortcut && e.from === state.place && !edge_known(state, e) && state.rng.chance(SHORTCUT_FIND_CHANCE))
             {
                 state.found_shortcuts.add(key);
-                add_log(state, `發現一條通往${e.to}的捷徑.`, "good");
+                add_log(state, `發現一條通往${label(state, e.to)}的捷徑.`, "good");
             }
         }
-        return state.rng.chance(hour_risk(state, def.danger));
+        return state.rng.chance(hour_risk(state, node_danger(node)));
     });
     after_steps(state, "搜索", result);
 }
@@ -581,7 +648,7 @@ export function search(state, hours)
 function drop_loot(state, unit)
 {
     const ground = ground_at(state, state.combat.place);
-    const chance = LOOT_CHANCE + state.player.base.lucky * LUCK_LOOT;
+    const chance = LOOT_CHANCE + state.player.base.lucky * LUCK_LOOT + type_mods(state, state.combat.place).loot;
     for (const part of unit.parts)
     {
         // A broken outer part's loot is ruined; the core's loot comes with the kill.
@@ -641,7 +708,7 @@ export function finish_combat(state)
     state.player.stamina = Math.max(0, state.player.stamina - cost.stamina);
     state.prev_place = state.place;
     state.place = road.to;
-    add_log(state, `你逃回${road.to} (${cost.hours} hr). 敵人留在${c.place}.`, "warn");
+    add_log(state, `你逃回${label(state, road.to)} (${cost.hours} hr). 敵人留在${label(state, c.place)}.`, "warn");
     arrive(state, c.place);
     check_goal(state);
 }

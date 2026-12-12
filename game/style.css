@@ -145,10 +145,72 @@ button.tab.on
     min-height: 0;
 }
 
+.map-wrap
+{
+    position: relative;
+    min-height: 0;
+}
+
 #map
 {
     width: 100%;
     height: 100%;
+    touch-action: none;
+    cursor: grab;
+}
+
+.map-tools
+{
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    display: flex;
+    gap: 4px;
+}
+
+.node .preview
+{
+    display: none;
+    pointer-events: none;
+}
+
+.node.exit:hover .preview
+{
+    display: inline;
+}
+
+.preview rect
+{
+    fill: var(--panel);
+    stroke: var(--accent);
+}
+
+.node .preview text
+{
+    fill: var(--text);
+    font-size: 11px;
+}
+
+ul.facts
+{
+    margin: 0;
+    padding-left: 18px;
+}
+
+input[type="number"]
+{
+    width: 64px;
+    background: #2c2520;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 3px 6px;
+    font: inherit;
+}
+
+.panel .choices + .choices
+{
+    margin-top: 6px;
 }
 
 #log
@@ -167,6 +229,65 @@ button.tab.on
     gap: 1px;
     background: var(--line);
     height: 100%;
+}
+
+.stats
+{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 6px 8px;
+    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+}
+
+.gear-slot
+{
+    margin-top: 4px;
+    font-size: 13px;
+}
+
+.gear-slot.off span:first-child
+{
+    text-decoration: line-through;
+}
+
+.gear-slot.empty
+{
+    font-size: 12px;
+}
+
+.gear .part
+{
+    border-color: var(--line);
+    margin: 8px 0;
+}
+
+[data-drop]:hover
+{
+    border-color: var(--accent);
+}
+
+li[draggable="true"]
+{
+    cursor: grab;
+}
+
+button.on
+{
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.filters
+{
+    margin-bottom: 6px;
+}
+
+ul.items.loot li
+{
+    border-bottom-color: #d9822b55;
 }
 
 .journal, .system
@@ -319,9 +440,23 @@ button.part.target
     cursor: pointer;
 }
 
-button.part.target:hover
+button.part.target:hover, button.part.target.cursor
 {
     background: #d9822b22;
+}
+
+button.part.target.cursor
+{
+    outline: 2px solid var(--accent);
+}
+
+kbd
+{
+    font: 11px/1 monospace;
+    padding: 1px 4px;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    opacity: 0.7;
 }
 
 button
@@ -608,6 +743,40 @@ button.ghost
 {
     color: var(--bad);
 }
+
+/* regions */
+.region-label
+{
+    fill: var(--dim);
+    font-size: 15px;
+    text-anchor: middle;
+    opacity: 0.8;
+}
+
+.node text.sub
+{
+    font-size: 10px;
+    fill: var(--dim);
+}
+
+.node text.t-資源點 { fill: var(--good); }
+.node text.t-巢穴 { fill: var(--bad); }
+.node text.t-營地 { fill: #8aa4d9; }
+
+.dialogue .line
+{
+    font-size: 15px;
+    margin: 6px 0;
+}
+
+.dialogue .line.past
+{
+    color: var(--dim);
+}
+
+.dialogue .choices
+{
+    margin: 12px 0 8px;
 
 .journal .panel
 {
