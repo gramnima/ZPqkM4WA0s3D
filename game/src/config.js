@@ -11,6 +11,7 @@ export const START_HOUR = 8;
 export const START_COINS = 20;
 export const START_ITEMS = ["乾糧", "乾糧", "繃帶", "火把"];
 export const START_EQUIP = { arm_r: "短刀", torso: "衣物" };
+export const LOG_MAX = 2000;                   // messages kept for the journal
 
 // ---- Day and night ----
 export const DAY_START_HOUR = 6;

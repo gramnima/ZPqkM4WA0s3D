@@ -608,3 +608,34 @@ button.ghost
 {
     color: var(--bad);
 }
+
+.journal .panel
+{
+    display: flex;
+    flex-direction: column;
+}
+
+.journal-lines
+{
+    overflow-y: auto;
+    min-height: 0;
+    flex: 1;
+}
+
+.journal h4
+{
+    color: var(--accent);
+    font-size: 13px;
+    margin: 10px 0 4px;
+}
+
+input[type="search"]
+{
+    background: #2c2520;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font: inherit;
+    font-size: 12px;
+}
