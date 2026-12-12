@@ -24,13 +24,32 @@ export const INFLATION_PER_DAY = 0.15;         // prices multiply by (1 + this) 
 export const SELL_RATIO = 0.5;
 export const HEAL_SERVICE_VALUE = 30;          // cross-stage repair of one part to 1.0
 
-// ---- Map ----
-export const DIST_JITTER = 0.25;               // edge dist varies by +- this ratio
-export const SHORTCUT_COUNT = 2;
-export const SHORTCUT_FACTOR = 0.6;            // shortcut dist = two-step dist * this
+// ---- Map (draft §2) ----
+// Settlements are single nodes. Wild places (PLACE_DEFS region: true) are regions: a random set
+// of sub-nodes whose only fixed promise is that each route out of the region ends at its neighbor,
+// and that crossing hub -> neighbor takes exactly that route's dist.
+export const SPINE_SEGMENT_HOURS = 3;          // about one sub-node per this many hours of a route
+export const BRANCH_RANGE = [1, 3];            // dead-end side paths per region
+export const BRANCH_HOURS = [1, 3];
+export const CROSS_LINK_RANGE = [1, 2];        // extra links between sub-nodes of one region
+export const HIDDEN_LINK_CHANCE = 0.5;         // a cross link is a hidden shortcut, found by searching
+export const SHORTCUT_FACTOR = 0.6;            // hidden link hours = path it skips * this
 export const SHORTCUT_DANGER_MULT = 1.5;
-export const BLOCKED_PAIR_COUNT = 1;
-export const EDGE_DANGER_JITTER = 0.5;         // edge risk = place risk * (1 +- this)
+export const BLOCKED_LINK_CHANCE = 0.5;        // per region: one road with a detour is blocked
+export const EDGE_DANGER_JITTER = 0.5;         // edge risk = node risk * (1 +- this)
+export const REGION_SPACING_X = 260;           // layout distance between places
+export const REGION_SPACING_Y = 200;
+export const BRANCH_SPACING = 56;              // layout distance of a side path from its parent
+
+// Sub-node types inside a region. danger: encounter risk, find: search find chance,
+// loot: extra drop chance after a fight there, rest_danger: risk while resting.
+export const SUBNODE_TYPES =
+{
+    "空地": { weight: 5, danger: 1, find: 1, loot: 0, rest_danger: 1 },
+    "資源點": { weight: 2, danger: 1, find: 1.8, loot: 0, rest_danger: 1 },
+    "巢穴": { weight: 1, danger: 2.2, find: 1, loot: 0.25, rest_danger: 1.5 },
+    "營地": { weight: 1, danger: 0.8, find: 0.6, loot: 0, rest_danger: 0.3 },
+};
 
 // ---- Knowledge thresholds (draft §4.1) ----
 export const KNOWLEDGE_SEE_CORE = 2;
@@ -61,6 +80,7 @@ export const BROKEN_LEGS_TRAVEL_MULT = 2.5;
 // ---- Search and rest ----
 export const SEARCH_FIND_CHANCE = 0.35;
 export const REST_DANGER_MULT = 0.5;
+export const REST_MAX_HOURS = 24;      // cap for "rest until morning / until rested"
 export const TORCH_HOURS = 6;
 
 // ---- Combat (draft §9) ----
@@ -131,14 +151,14 @@ export const FIRE_ENCOUNTER_MULT = { m1: 0.3, wrag9de: 0.5, i99xx84: 3 };
 export const PLACE_DEFS =
 {
     "村莊": { tags: ["村莊"], danger: 0.01, shop: ["乾糧", "繃帶", "火把"], services: [], finds: { "乾糧": 1, "零碎物": 2 } },
-    "平原": { tags: ["野外", "平原", "草原"], danger: 0.06, finds: { "獸肉": 1, "零碎物": 2, "繃帶": 1 } },
+    "平原": { region: true, tags: ["野外", "平原", "草原"], danger: 0.06, finds: { "獸肉": 1, "零碎物": 2, "繃帶": 1 } },
     "驛站A": { tags: ["道路", "驛站"], danger: 0.03, shop: ["乾糧", "繃帶", "火把", "簡陋武器"], services: ["heal"], finds: { "零碎物": 2, "乾糧": 1 } },
-    "森林": { tags: ["野外", "林地", "森林"], danger: 0.1, finds: { "獸肉": 2, "獸筋": 1, "火把": 1, "夾板": 1 } },
-    "大河": { tags: ["野外", "大河"], danger: 0.05, finds: { "獸肉": 2, "零碎物": 1 } },
-    "主要道路A": { tags: ["道路", "主要道路"], danger: 0.07, finds: { "零碎物": 2, "隨身物": 1 } },
+    "森林": { region: true, tags: ["野外", "林地", "森林"], danger: 0.1, finds: { "獸肉": 2, "獸筋": 1, "火把": 1, "夾板": 1 } },
+    "大河": { region: true, tags: ["野外", "大河"], danger: 0.05, finds: { "獸肉": 2, "零碎物": 1 } },
+    "主要道路A": { region: true, tags: ["道路", "主要道路"], danger: 0.07, finds: { "零碎物": 2, "隨身物": 1 } },
     "驛站B": { tags: ["道路", "驛站"], danger: 0.03, shop: ["乾糧", "繃帶", "火把", "夾板", "皮甲"], services: ["heal"], finds: { "零碎物": 2, "乾糧": 1 } },
-    "主要道路B": { tags: ["道路", "主要道路"], danger: 0.07, finds: { "零碎物": 2, "隨身物": 1 } },
-    "峭壁": { tags: ["野外", "峭壁", "洞穴"], danger: 0.12, finds: { "翼膜": 1, "零碎物": 1, "夾板": 1 } },
+    "主要道路B": { region: true, tags: ["道路", "主要道路"], danger: 0.07, finds: { "零碎物": 2, "隨身物": 1 } },
+    "峭壁": { region: true, tags: ["野外", "峭壁", "洞穴"], danger: 0.12, finds: { "翼膜": 1, "零碎物": 1, "夾板": 1 } },
     "城市外圍": { tags: ["城市外圍", "城門"], danger: 0.04, shop: ["乾糧", "繃帶", "火把", "武器"], services: ["heal"], finds: { "零碎物": 2, "乾糧": 1 } },
     "港口": { tags: ["港口"], danger: 0.04, shop: ["乾糧", "火把", "盾牌"], services: [], finds: { "獸肉": 1, "零碎物": 2 } },
     "城市": { tags: ["城市"], danger: 0.0, shop: ["乾糧", "繃帶", "夾板"], services: ["heal"], finds: { "零碎物": 1 } },
