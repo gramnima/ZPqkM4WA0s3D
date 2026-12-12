@@ -75,13 +75,36 @@ export function normalize_key(ev)
     return ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
 }
 
-// Returns true when a command ran.
+// The next key press goes to on_key instead of running a command (used to rebind). Esc cancels.
+let capture = null;
+
+export function capture_next_key(on_key)
+{
+    capture = on_key;
+}
+
+export function capturing()
+{
+    return !!capture;
+}
+
+// Returns true when a command ran or a key was captured.
 export function handle_key(ev)
 {
     const key = normalize_key(ev);
     if (!key)
     {
         return false;
+    }
+    if (capture)
+    {
+        const on_key = capture;
+        capture = null;
+        if (key !== "Escape")
+        {
+            on_key(key);
+        }
+        return true;
     }
     const command = commands.find((c) => key_of(c.id) === key && (!c.when || c.when()));
     if (!command)

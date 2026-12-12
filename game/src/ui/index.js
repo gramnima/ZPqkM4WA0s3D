@@ -43,6 +43,10 @@ function go(screen)
 // Esc unwinds one step: close the card, drop a pending choice, return to the map, then open the menu.
 function back()
 {
+    if (system.close_help())
+    {
+        return;
+    }
     if (ui.popup)
     {
         ui.popup = null;
@@ -125,7 +129,8 @@ function render_top()
         button("screen", `${s.label} <small>${label_of(`screen_${s.id}`)}</small>`, { id: s.id }, { cls: s.id === ui.screen ? "tab on" : "tab", disabled: locked() })).join("");
     const parts = p.parts.map((part) =>
         `<span class="chip ${STAGE_CLASS[stage_of(part.d).name]}" title="${esc(part.name)} ${pct(part.d)}">${esc(part.name)}</span>`).join("");
-    return `<nav class="tabs">${tabs}</nav>
+    const help = button("help", `說明 <small>${label_of("help")}</small>`, {}, { cls: "tab" });
+    return `<nav class="tabs">${tabs}${help}</nav>
         <div class="strip">
             <span><b>${clock_text(state.clock)}</b> <span class="${night ? "night" : "day"}">${night ? "黑夜" : "白晝"}</span>
                 <small class="dim">夜長 ${night_hours(state.clock)} hr . 封路倒數 ${RUN_LENGTH_HOURS - state.clock} hr</small></span>
@@ -151,5 +156,8 @@ function render()
     const card = document.getElementById("card");
     card.hidden = !inspect.active();
     card.innerHTML = inspect.active() ? inspect.render() : "";
+    const help = document.getElementById("help");
+    help.hidden = !system.help_active();
+    help.innerHTML = system.help_active() ? system.render_help() : "";
     document.querySelectorAll(".scroll-end").forEach((el) => { el.scrollTop = el.scrollHeight; });
 }

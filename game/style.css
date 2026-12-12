@@ -608,3 +608,36 @@ button.ghost
 {
     color: var(--bad);
 }
+
+/* help card, above the inspect card */
+#help
+{
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 6;
+}
+
+.card.help
+{
+    width: 460px;
+}
+
+.system
+{
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--line);
+}
+
+.system .panel
+{
+    max-width: none;
+}
+
+.system h4
+{
+    color: var(--dim);
+    margin: 12px 0 4px;
+}
