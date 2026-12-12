@@ -608,3 +608,28 @@ button.ghost
 {
     color: var(--bad);
 }
+
+dl.facts
+{
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 10px;
+    margin: 8px 0;
+    font-size: 13px;
+}
+
+dl.facts dt
+{
+    color: var(--dim);
+}
+
+dl.facts dd
+{
+    margin: 0;
+}
+
+.card
+{
+    max-height: calc(100vh - 120px);
+    overflow-y: auto;
+}
