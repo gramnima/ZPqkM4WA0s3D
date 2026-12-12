@@ -608,3 +608,19 @@ button.ghost
 {
     color: var(--bad);
 }
+
+.dialogue .line
+{
+    font-size: 15px;
+    margin: 6px 0;
+}
+
+.dialogue .line.past
+{
+    color: var(--dim);
+}
+
+.dialogue .choices
+{
+    margin: 12px 0 8px;
+}
