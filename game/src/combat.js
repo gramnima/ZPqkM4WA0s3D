@@ -115,6 +115,17 @@ function advance_to_player(state)
     }
 }
 
+// Attack sent from a part, and defense of a part before guarding: shown on the gear screen too.
+export function attack_value(unit, part, power)
+{
+    return (unit.base.attack + equip_attack(unit, part.id)) * power * part_scale(part) * stamina_scale(unit);
+}
+
+export function defense_value(unit, part)
+{
+    return (unit.base.defense + equip_defense(unit, part.id)) * stamina_scale(unit);
+}
+
 function resolve_attack(state, attacker, act_part, power, target, target_part, verb)
 {
     const hit = clamp(
@@ -125,8 +136,8 @@ function resolve_attack(state, attacker, act_part, power, target, target_part, v
         add_log(state, `${attacker.name} ${verb} ${target.name} 的${target_part.name}, 落空.`);
         return;
     }
-    const atk = (attacker.base.attack + equip_attack(attacker, act_part.id)) * power * part_scale(act_part) * stamina_scale(attacker);
-    const def = (target.base.defense + equip_defense(target, target_part.id)) * stamina_scale(target) + target.guard_bonus;
+    const atk = attack_value(attacker, act_part, power);
+    const def = defense_value(target, target_part) + target.guard_bonus;
     // atk^2 / (atk + def): defense softens hits but never zeroes them.
     const dmg = Math.max(MIN_DAMAGE, atk * atk / (atk + def)) * state.rng.range(1 - DAMAGE_SPREAD, 1 + DAMAGE_SPREAD);
     const before = target_part.d;

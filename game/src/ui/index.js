@@ -35,8 +35,29 @@ function go(screen)
 {
     if (!locked())
     {
+        if (ui.screen === "gear" && screen !== "gear")
+        {
+            gear.on_leave();
+        }
         ui.screen = screen;
         ui.armed = null;
+    }
+}
+
+function ground_count()
+{
+    return ui.state.ground[ui.state.place]?.length ?? 0;
+}
+
+// Run one handler; a fight or search that leaves new items here opens the loot view.
+function run(act, data, prev)
+{
+    const place = ui.state.place;
+    const before = ground_count();
+    HANDLERS[act](data, prev);
+    if (gear.LOOT_ACTS.includes(act) && ui.state.place === place && ground_count() > before && !locked())
+    {
+        gear.open_loot(before);
     }
 }
 
@@ -82,6 +103,9 @@ export function mount(world)
     start_run(random_seed());
     document.addEventListener("click", on_click);
     document.addEventListener("keydown", on_key);
+    document.addEventListener("dragstart", on_drag_start);
+    document.addEventListener("dragover", on_drag_over);
+    document.addEventListener("drop", on_drop);
     render();
 }
 
@@ -99,7 +123,39 @@ function on_click(ev)
     }
     const prev = ui.armed;
     ui.armed = null;
-    handler(el.dataset, prev);
+    run(el.dataset.act, el.dataset, prev);
+    render();
+}
+
+// Drag a bag row ([data-drag] = bag index) onto a [data-drop] target: runs the "drop_<kind>" handler.
+function on_drag_start(ev)
+{
+    const row = ev.target.closest?.("[data-drag]");
+    if (row)
+    {
+        ev.dataTransfer.setData("text/plain", row.dataset.drag);
+    }
+}
+
+function on_drag_over(ev)
+{
+    if (ev.target.closest?.("[data-drop]"))
+    {
+        ev.preventDefault();
+    }
+}
+
+function on_drop(ev)
+{
+    const target = ev.target.closest?.("[data-drop]");
+    const handler = target && HANDLERS[`drop_${target.dataset.drop}`];
+    if (!handler)
+    {
+        return;
+    }
+    ev.preventDefault();
+    ui.armed = null;
+    run(`drop_${target.dataset.drop}`, { ...target.dataset, index: ev.dataTransfer.getData("text/plain") }, null);
     render();
 }
 
