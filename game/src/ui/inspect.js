@@ -4,10 +4,10 @@
 //   KNOWLEDGE_SEE_LOOT   exact enemy numbers and what each part drops;
 //   KNOWLEDGE_EXACT_DANGER exact danger and which creatures live at a place.
 
-import { KNOWLEDGE_SEE_CORE, KNOWLEDGE_SEE_LOOT, KNOWLEDGE_EXACT_DANGER, PLAYER_PARTS, MOB_STATS } from "../config.js";
+import { KNOWLEDGE_SEE_CORE, KNOWLEDGE_SEE_LOOT, KNOWLEDGE_EXACT_DANGER, PLAYER_PARTS, MOB_STATS, SUBNODE_TYPES } from "../config.js";
 import { is_night, trade_open, buy_price, sell_price } from "../game.js";
 import { stage_of, eff_speed } from "../body.js";
-import { mob_matches_place, mob_matches_time } from "../world.js";
+import { mob_matches_place, mob_matches_time, node_danger, node_label, place_of } from "../world.js";
 import { item_def, pct } from "../util.js";
 import { ui, esc, expand_refs, button, item_text, part_bar } from "./ctx.js";
 
@@ -59,20 +59,23 @@ function node_card(id)
     }
     const def = node.def;
     const k = knowledge();
-    const danger = k >= KNOWLEDGE_EXACT_DANGER ? `${(def.danger * 100).toFixed(1)}%/hr` : def.danger < 0.04 ? "低" : def.danger < 0.08 ? "中" : "高";
+    const risk = node_danger(node);
+    const danger = k >= KNOWLEDGE_EXACT_DANGER ? `${(risk * 100).toFixed(1)}%/hr` : risk < 0.04 ? "低" : risk < 0.08 ? "中" : "高";
+    const type = node.type && SUBNODE_TYPES[node.type];
     const here = id === state.place;
     const night = is_night(state.clock);
     let creatures = null;
     if (k >= KNOWLEDGE_EXACT_DANGER)
     {
-        const list = state.world.mobs.filter((m) => MOB_STATS[m.id] && mob_matches_place(m, id) && mob_matches_time(m, night)).map((m) => m.name);
+        const list = state.world.mobs.filter((m) => MOB_STATS[m.id] && mob_matches_place(m, place_of(node)) && mob_matches_time(m, night)).map((m) => m.name);
         creatures = ["這個時段會遇到", esc(list.join(", ") || "沒有")];
     }
     const lingering = state.lingering[id];
-    return `<h3>${esc(id)}</h3>
+    return `<h3>${esc(node_label(node))}</h3>
         <p class="dim">${esc(expand_refs(node.description) || "沒有描述.")}</p>
         ${facts([
             ["地形", esc(def.tags.join(", "))],
+            type && ["類型", `${esc(node.type)}${k >= KNOWLEDGE_EXACT_DANGER ? ` <small class="dim">危險 x${type.danger}, 找物資 x${type.find}, 休息危險 x${type.rest_danger}</small>` : ""}`],
             ["停留危險", `${danger}${night ? " (夜晚加倍)" : ""}`],
             def.shop && ["商店", `${here && trade_open(state) ? "營業中" : "白晝營業"}: ${esc(def.shop.join(", "))}`],
             def.services?.includes("heal") && ["服務", "付費治療"],
