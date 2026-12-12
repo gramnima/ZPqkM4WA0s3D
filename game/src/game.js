@@ -218,6 +218,28 @@ export function drop_item(state, index)
     ground_at(state, state.place).push(state.bag.splice(index, 1)[0]);
 }
 
+// Full bag: leave one bag item on the ground and take a ground item in its place.
+// The item left behind goes to the front of the ground list. Returns true when swapped.
+export function swap_with_ground(state, bag_index, ground_index)
+{
+    const ground = ground_at(state, state.place);
+    const want = ground[ground_index];
+    if (state.combat || state.over || !state.bag[bag_index] || !want)
+    {
+        return false;
+    }
+    const left = state.bag.splice(bag_index, 1)[0];
+    if (!take_item(state, want))
+    {
+        state.bag.splice(bag_index, 0, left);
+        return false;
+    }
+    ground.splice(ground_index, 1);
+    ground.unshift(left);
+    add_log(state, `放下${left}, 拿起${want}.`);
+    return true;
+}
+
 // ---- Items (0 hr; in combat it takes the turn) ----
 
 export function item_needs_part(name)

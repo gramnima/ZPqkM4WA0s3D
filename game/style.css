@@ -231,6 +231,65 @@ input[type="number"]
     height: 100%;
 }
 
+.stats
+{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 6px 8px;
+    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+}
+
+.gear-slot
+{
+    margin-top: 4px;
+    font-size: 13px;
+}
+
+.gear-slot.off span:first-child
+{
+    text-decoration: line-through;
+}
+
+.gear-slot.empty
+{
+    font-size: 12px;
+}
+
+.gear .part
+{
+    border-color: var(--line);
+    margin: 8px 0;
+}
+
+[data-drop]:hover
+{
+    border-color: var(--accent);
+}
+
+li[draggable="true"]
+{
+    cursor: grab;
+}
+
+button.on
+{
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.filters
+{
+    margin-bottom: 6px;
+}
+
+ul.items.loot li
+{
+    border-bottom-color: #d9822b55;
+}
+
 .journal, .system
 {
     height: 100%;
