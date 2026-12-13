@@ -1,0 +1,8 @@
+{
+    "name": "sunset-game",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "test": "node scripts/arch_test.mjs"
+    }
+}
