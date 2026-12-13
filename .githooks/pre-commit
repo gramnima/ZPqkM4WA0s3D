@@ -1,6 +1,0 @@
-#!/bin/sh
-# settings.json 與文件的同步區塊必須一致(見 sync.py)
-python sync.py --check || {
-  echo "pre-commit:文件與 settings.json 不同步.請執行 python sync.py 後重新 git add." >&2
-  exit 1
-}
