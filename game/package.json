@@ -1,7 +1,0 @@
-{
-    "name": "sunset_game",
-    "private": true,
-    "type": "module",
-    "scripts": { "serve": "node serve.js" },
-    "engines": { "node": ">=20" }
-}
