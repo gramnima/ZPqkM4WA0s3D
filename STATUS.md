@@ -17,7 +17,7 @@
 2. 定義資料結構層 (Schema):
    - `entity`, `part`, `item`, `skill`, `node` / `edge`, `combat_state` 系統資料模型.
 3. 定義跨 repo 資料匯出契約:
-   - 規劃如何從 `script-editor/data/world.json` 單向匯出至 `ZPqkM4WA0s3D/data/`.
+   - 地圖已對齊區域與跨區耗時, 見 draft.md 第 2 節. 節點生成與移動尚未實作. 待其餘資料表定稿後從 `script-editor/data/world.json` 單向匯出至 `ZPqkM4WA0s3D/data/`.
 4. 補齊運營細則與內容層規格:
    - 逐小時 `找物資` / `休息` 遭遇與收穫機率模型, 節點留存敵方單位移動/重置規則.
    - 跨段修復道具與 NPC 服務清單, 開局選項表, 通膨曲線與日夜時長演變公式.

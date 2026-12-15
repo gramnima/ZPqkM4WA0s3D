@@ -53,3 +53,7 @@ data/  ->  core/  ->  systems/  ->  ui/
 - 人類主導區: `draft.md` 設計規格, `script-editor/data/world.json` (經由 `cast serve`), `data/` 內的平衡常數與內容設定表.
 - 程式生成區: 匯出的世界資料生成檔 (雙方皆禁止手改).
 - 架構受控區: `core/`, `systems/`, `ui/` (所有非單行修改前須先通過架構提案審查).
+
+## 5. 地圖匯入契約
+
+`world_data.regions` 持有 `id`, `description`, `traversal`. `world_data.routes` 持有 `id`, `from`, `to`, `dist`, `note`. 兩個耗時欄位為非負數字字串或 `{{id}}`, 由 `numbers` 解析. 世界檔不保存單局節點. 規劃由 `systems/map.js` 唯一寫入 `state.map` (當局拓撲, 出入口與位置), 生成規則依參數與種子運作, 不依賴具體區域名稱. 無需調整分層.
